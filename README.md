@@ -1,26 +1,26 @@
 # Claude Code OpenAI Proxy
 
-A small local shim that exposes [Claude Code](https://docs.claude.com/en/docs/claude-code) as an OpenAI-compatible `/v1/chat/completions` endpoint. Built for apps that only accept a custom OpenAI base URL (e.g. [Meetily](https://github.com/Zackriya-Solutions/meeting-minutes)) — point them at the proxy and their LLM calls route through your Claude Code subscription instead of a raw `ANTHROPIC_API_KEY`.
+A local shim. Listens on `127.0.0.1:3456`, talks OpenAI's `/v1/chat/completions`, and hands each request off to [Claude Code](https://docs.claude.com/en/docs/claude-code) via `claude -p`. Point any app that only takes a custom OpenAI base URL — [Meetily](https://github.com/Zackriya-Solutions/meeting-minutes) is what I built it for — at the proxy, and its LLM calls go through your Claude Code subscription. No `ANTHROPIC_API_KEY` needed.
 
-Most agentic IDE tooling (Cline, Continue, Cursor, Zed, Aider, etc.) already integrates Claude Code directly via the [Agent SDK](https://docs.claude.com/en/api/agent-sdk) and does not need this. This proxy is for the long tail of apps that only speak the OpenAI HTTP API.
+Most agentic IDE tools (Cline, Continue, Cursor, Zed, Aider) already wire Claude Code in directly via the [Agent SDK](https://docs.claude.com/en/api/agent-sdk). They don't need this. This is for the apps that only speak OpenAI HTTP.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
     A["OpenAI-endpoint client<br/><i>e.g. Meetily</i>"]
-    B["claude-code-openai-proxy :3456<br/><i>FastAPI · loopback only</i>"]
+    B["claude-code-openai-proxy :3456<br/><i>FastAPI, loopback only</i>"]
     C["Claude Code CLI<br/><i>claude -p --model ...</i>"]
     D["Anthropic"]
 
     A -->|"HTTP POST /v1/chat/completions<br/>(OpenAI-format JSON)"| B
     B -->|"subprocess via stdin"| C
-    C -->|"OAuth<br/>(Claude Max · Agent SDK credits)"| D
+    C -->|"OAuth<br/>(Claude Max, Agent SDK credits)"| D
 ```
 
 ## Setup
 
-Prerequisites: macOS, [`uv`](https://github.com/astral-sh/uv) (`brew install uv`), Claude Code CLI installed and authenticated (`claude -p "ok"` should reply without prompting for login).
+You need macOS, [`uv`](https://github.com/astral-sh/uv) (`brew install uv`), and the Claude Code CLI installed and logged in. Sanity check: `claude -p "ok"` should reply without asking you to log in.
 
 ```bash
 git clone https://github.com/sanjeevpenupala/claude-code-openai-proxy.git
@@ -29,7 +29,7 @@ uv sync
 uv run uvicorn main:app --host 127.0.0.1 --port 3456
 ```
 
-In a second shell:
+In another shell:
 
 ```bash
 curl -s http://127.0.0.1:3456/v1/chat/completions \
@@ -37,39 +37,39 @@ curl -s http://127.0.0.1:3456/v1/chat/completions \
   -d '{"model":"claude-sonnet-4-6","messages":[{"role":"user","content":"Reply OK"}]}'
 ```
 
-Ctrl-C the uvicorn when satisfied. The next section runs it as a background service so you don't have to start it manually every time.
+Ctrl-C when you're done. If you don't want to start it by hand every time, the next section turns it into a background service.
 
-## Quickstart: pointing a client at the proxy
+## Quickstart: Pointing a Client at the Proxy
 
-Any client that accepts a custom OpenAI endpoint configures the same three fields. Example values:
+Any client with a "custom OpenAI endpoint" setting asks for the same three things:
 
 | Field         | Value                       |
 | ------------- | --------------------------- |
 | Base URL      | `http://127.0.0.1:3456/v1`  |
 | Model name    | `claude-sonnet-4-6`         |
-| API key       | leave blank, or `na`        |
+| API key       | blank, or `na`              |
 
-The proxy ignores the API key — billing goes through your Claude Code OAuth session.
+The API key is ignored. Billing rides on your Claude Code OAuth session.
 
-**Watch the trailing path.** Some clients append `/chat/completions` to the base URL you provide; others expect you to include it. The proxy serves `/v1/chat/completions`, so if the client adds the suffix itself, give it `http://127.0.0.1:3456/v1`. If not, give it `http://127.0.0.1:3456/v1/chat/completions`. Check the client's docs or run a request and watch `~/Library/Logs/claude-code-openai-proxy.log` for 404s.
+One gotcha worth knowing about: clients differ on whether they append `/chat/completions` to the base URL or expect you to write it out. The proxy serves `/v1/chat/completions`. If the client appends, give it `http://127.0.0.1:3456/v1`. Otherwise give it the full path. When in doubt, send a request and `tail -f ~/Library/Logs/claude-code-openai-proxy.log` — a 404 in the access log tells you which side is wrong.
 
-### Tested clients
+### Tested Clients
 
-- **[Meetily](https://github.com/Zackriya-Solutions/meeting-minutes)** — Summary Model Configuration → Custom Server (OpenAI). Use the base URL `http://127.0.0.1:3456/v1`; Meetily appends `/chat/completions` itself.
+- **[Meetily](https://github.com/Zackriya-Solutions/meeting-minutes)** — Summary Model Configuration → Custom Server (OpenAI). Base URL: `http://127.0.0.1:3456/v1`. Meetily appends `/chat/completions` on its own.
 
-Got a client working? Open a PR adding it here, or file an issue if something doesn't work.
+Got something else working? PR welcome. If it doesn't work, file an issue.
 
-## Run as a background service (optional)
+## Run as a Background Service (Optional)
 
-If you'd rather not start the proxy by hand each time, install it as a macOS LaunchAgent. It will start at login and auto-restart on crash. Skip this if you only want it running occasionally — `uv run uvicorn main:app ...` from the Setup section is enough.
+For when you'd rather not start the proxy by hand. The repo ships `com.local.claude-code-openai-proxy.plist` as a template for a macOS LaunchAgent. It'll start at login and auto-restart if the process dies. If you only need the proxy running once in a while, skip this — the `uv run` command from Setup is fine.
 
-The repo ships `com.local.claude-code-openai-proxy.plist` as a template. Three fields must match your machine before installing:
+Before you install, three fields in the plist have to match your machine:
 
-- `ProgramArguments[0]` — absolute path to your `uv` binary (`which uv`).
-- `WorkingDirectory` — absolute path to your clone.
-- `EnvironmentVariables -> PATH` — must include the directories of both `uv` and `claude` (`which uv && which claude`).
+- `ProgramArguments[0]`: absolute path to your `uv` binary (`which uv`).
+- `WorkingDirectory`: absolute path to your clone.
+- `EnvironmentVariables → PATH`: must include both the `uv` directory and the `claude` directory. `which uv && which claude` will tell you.
 
-The plist invokes `uv run --no-sync uvicorn ...`. `--no-sync` is required under launchd — without it, `uv run` blocks indefinitely on lockfile checks since there's no TTY. Run `uv sync` once manually after clone to populate `.venv/`; the daemon then just execs from it.
+The plist runs `uv run --no-sync uvicorn ...`. The `--no-sync` matters. Without it, `uv run` sits forever under launchd waiting on a lockfile check it can't satisfy without a TTY. (I found out the slow way.) Run `uv sync` once by hand after the clone to populate `.venv/`. After that the daemon just execs from it.
 
 Install:
 
@@ -110,31 +110,32 @@ rm ~/Library/LaunchAgents/com.local.claude-code-openai-proxy.plist
 | -------------- | ------- | -------------------------------------------------------------------------------------------------------- |
 | `CCOP_TIMEOUT` | `300`   | Max seconds to wait for `claude -p` before returning 504. Set inside the plist's `EnvironmentVariables`. |
 
-## API surface
+## API Surface
 
-- `GET /health` — returns `{"status":"ok"}`. Use for liveness checks.
-- `POST /v1/chat/completions` — OpenAI-compatible, non-streaming.
+`GET /health` returns `{"status":"ok"}`. Use it for liveness checks.
 
-What's silently dropped vs. rejected:
+`POST /v1/chat/completions` is OpenAI-compatible, non-streaming.
 
-- `temperature`, `top_p`, `max_tokens` — accepted and ignored. `claude -p` exposes no sampling knobs.
-- `stream: true` — rejected with HTTP 400. Not implemented.
-- `tools`, `function_call`, `image_url` content parts — accepted and ignored. Text-only.
-- `usage` token counts in responses are always zero. `claude -p --output-format text` does not expose them.
+Things the proxy quietly drops vs. rejects:
 
-System and developer messages collapse into a single `--append-system-prompt` argument; user/assistant turns are joined as `[role]`-labeled blocks and piped to the subprocess via stdin.
+- `temperature`, `top_p`, `max_tokens`: accepted, ignored. `claude -p` doesn't expose sampling knobs.
+- `stream: true`: rejected with HTTP 400. Not implemented.
+- `tools`, `function_call`, `image_url` content parts: accepted, ignored. Text only.
+- `usage` token counts come back as zero. `claude -p --output-format text` doesn't surface them.
+
+Internally: system and developer messages collapse into one `--append-system-prompt` argument. User and assistant turns get joined into `[role]`-labeled blocks and piped to the subprocess on stdin.
 
 ## Troubleshooting
 
-**`claude: command not found` in the err log.** The LaunchAgent's `PATH` doesn't include the directory holding `claude`. Run `which claude`, prepend that directory to `EnvironmentVariables -> PATH` in the plist, reload the agent.
+**`claude: command not found` in the err log.** The LaunchAgent's `PATH` is missing the directory where `claude` lives. Run `which claude`, add that directory to `EnvironmentVariables → PATH` in the plist, reload the agent.
 
-**Port 3456 already in use.** `lsof -i :3456` to find the process. Either kill it or change the `--port` in the plist (and your client's URL).
+**Port 3456 is already in use.** `lsof -i :3456` to find the culprit. Kill it, or change `--port` in the plist (and in the client's URL).
 
-**HTTP 401 from the proxy.** Claude Code OAuth session expired. Run `claude` interactively once to re-login, then retry.
+**HTTP 401 from the proxy.** Your Claude Code OAuth session expired. Run `claude` interactively once to log back in, then retry.
 
-**HTTP 504 timeouts.** Bump `CCOP_TIMEOUT` in the plist and reload. If timeouts are chronic with short prompts, the CLI itself is slow — the proxy adds no measurable overhead.
+**HTTP 504 timeouts.** Bump `CCOP_TIMEOUT` in the plist and reload. If short prompts time out too, the CLI itself is slow; the proxy adds no measurable overhead.
 
-**HTTP 502 with "claude error".** Subprocess returned non-zero for some other reason. First 300 chars of stderr are in the response body; full stderr is in `~/Library/Logs/claude-code-openai-proxy.err`.
+**HTTP 502 with "claude error".** The subprocess returned non-zero in a way that didn't match the auth or rate-limit patterns. The first 300 chars of stderr land in the response body. The full thing is in `~/Library/Logs/claude-code-openai-proxy.err`.
 
 ## License
 
