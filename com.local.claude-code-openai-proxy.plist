@@ -6,7 +6,10 @@
     <string>com.local.claude-code-openai-proxy</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/sanjeevpenupala/Desktop/Programming/Repos/Personal/claude-code-openai-proxy/.venv/bin/uvicorn</string>
+        <string>/Users/sanjeevpenupala/.cargo/bin/uv</string>
+        <string>run</string>
+        <string>--no-sync</string>
+        <string>uvicorn</string>
         <string>claude_code_openai_proxy:app</string>
         <string>--host</string>
         <string>127.0.0.1</string>
@@ -18,7 +21,7 @@
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/sanjeevpenupala/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+        <string>/Users/sanjeevpenupala/.cargo/bin:/Users/sanjeevpenupala/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
         <key>HOME</key>
         <string>/Users/sanjeevpenupala</string>
     </dict>

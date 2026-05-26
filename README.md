@@ -1,4 +1,4 @@
-# claude-code-openai-proxy
+# Claude Code OpenAI Proxy
 
 Use your Claude Code subscription billing from any OpenAI-API client. A small FastAPI shim that listens on `127.0.0.1:3456`, accepts OpenAI-format `/v1/chat/completions` requests, and dispatches them to the official headless `claude -p` subprocess — so any tool that speaks the OpenAI API (Meetily, Cline, Continue, Cursor, Zed, Aider, Open WebUI) can drive Claude via your Claude Max / Agent SDK credits instead of a raw `ANTHROPIC_API_KEY`.
 
@@ -10,20 +10,16 @@ This proxy takes the officially supported path instead: it shells out to [`claud
 
 ## Architecture
 
-```text
-[Any OpenAI-API client]              e.g. Meetily, Cline, Continue, Cursor, Open WebUI, Aider
-    |
-    | HTTP POST /v1/chat/completions  (OpenAI-format JSON)
-    v
-[claude-code-openai-proxy :3456]     FastAPI, loopback only
-    |
-    | subprocess: claude -p --model claude-sonnet-4-6 ...
-    v
-[Claude Code CLI]
-    |
-    | OAuth (Claude Max subscription / Agent SDK credit pool)
-    v
-[Anthropic]
+```mermaid
+flowchart TD
+    A["Any OpenAI-API client<br/><i>Meetily · Cline · Continue · Cursor · Zed · Open WebUI · Aider</i>"]
+    B["claude-code-openai-proxy :3456<br/><i>FastAPI · loopback only</i>"]
+    C["Claude Code CLI<br/><i>claude -p --model ...</i>"]
+    D["Anthropic"]
+
+    A -->|"HTTP POST /v1/chat/completions<br/>(OpenAI-format JSON)"| B
+    B -->|"subprocess via stdin"| C
+    C -->|"OAuth<br/>(Claude Max · Agent SDK credits)"| D
 ```
 
 ## Quickstart: Meetily
@@ -61,12 +57,11 @@ Prerequisites: macOS, [`uv`](https://github.com/astral-sh/uv) (`brew install uv`
 git clone https://github.com/sanjeevpenupala/claude-code-openai-proxy.git
 cd claude-code-openai-proxy
 
-# 2. Create venv + install deps
-uv venv
-uv pip install -r requirements.txt
+# 2. Resolve + install deps (creates .venv/ and uv.lock from pyproject.toml)
+uv sync
 
 # 3. Smoke-test in the foreground
-.venv/bin/uvicorn claude_code_openai_proxy:app --host 127.0.0.1 --port 3456
+uv run uvicorn claude_code_openai_proxy:app --host 127.0.0.1 --port 3456
 # In another shell:
 curl -s http://127.0.0.1:3456/v1/chat/completions \
   -H "Content-Type: application/json" \
@@ -80,9 +75,11 @@ The repo ships `com.local.claude-code-openai-proxy.plist`. **Edit the absolute p
 
 Three things in the plist need to match your machine:
 
-- `ProgramArguments[0]` — absolute path to `.venv/bin/uvicorn` inside your clone.
-- `WorkingDirectory` — absolute path to your clone.
-- `EnvironmentVariables -> PATH` — must include the directory of your `claude` binary. Check with `which claude`.
+- `ProgramArguments[0]` — absolute path to your `uv` binary (`which uv`).
+- `WorkingDirectory` — absolute path to your clone. `uv run` reads `pyproject.toml` and `.venv/` from here.
+- `EnvironmentVariables -> PATH` — must include the directories of your `uv` and `claude` binaries. Check with `which uv` and `which claude`.
+
+The plist invokes `uv run --no-sync uvicorn ...`. The `--no-sync` flag is critical under launchd — without it, `uv run` blocks indefinitely on lockfile checks since there's no TTY. Run `uv sync` once manually after clone to populate `.venv/`, then the daemon just execs from it.
 
 Then symlink (or copy) the plist into `~/Library/LaunchAgents/` and bootstrap it:
 
@@ -113,8 +110,8 @@ launchctl list | grep claude-code-openai-proxy
 
 ## Configuration
 
-| Env var        | Default | Purpose                                                                                                                                                  |
-| -------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Env var        | Default | Purpose                                                                                                                                                         |
+| -------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CCOP_TIMEOUT` | `300`   | Max seconds to wait for `claude -p` before returning 504. Bump for long meeting summaries or large prompts. Set inside the plist's `EnvironmentVariables` dict. |
 
 ## API surface
