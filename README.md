@@ -1,6 +1,6 @@
 # Claude Code OpenAI Proxy
 
-A local shim. Listens on `127.0.0.1:3456`, talks OpenAI's `/v1/chat/completions`, and hands each request off to [Claude Code](https://docs.claude.com/en/docs/claude-code) via `claude -p`. Point any app that only takes a custom OpenAI base URL — [Meetily](https://github.com/Zackriya-Solutions/meeting-minutes) is what I built it for — at the proxy, and its LLM calls go through your Claude Code subscription. No `ANTHROPIC_API_KEY` needed.
+A local shim. Listens on `127.0.0.1:3456`, talks OpenAI's `/v1/chat/completions`, and hands each request off to [Claude Code](https://docs.claude.com/en/docs/claude-code) via `claude -p`. Point any app that only takes a custom OpenAI base URL at the proxy, and its LLM calls go through your Claude Code subscription. No `ANTHROPIC_API_KEY` needed. I built it for [Meetily](https://github.com/Zackriya-Solutions/meeting-minutes).
 
 Most agentic IDE tools (Cline, Continue, Cursor, Zed, Aider) already wire Claude Code in directly via the [Agent SDK](https://docs.claude.com/en/api/agent-sdk). They don't need this. This is for the apps that only speak OpenAI HTTP.
 
@@ -51,17 +51,17 @@ Any client with a "custom OpenAI endpoint" setting asks for the same three thing
 
 The API key is ignored. Billing rides on your Claude Code OAuth session.
 
-One gotcha worth knowing about: clients differ on whether they append `/chat/completions` to the base URL or expect you to write it out. The proxy serves `/v1/chat/completions`. If the client appends, give it `http://127.0.0.1:3456/v1`. Otherwise give it the full path. When in doubt, send a request and `tail -f ~/Library/Logs/claude-code-openai-proxy.log` — a 404 in the access log tells you which side is wrong.
+One gotcha worth knowing about: clients differ on whether they append `/chat/completions` to the base URL or expect you to write it out. The proxy serves `/v1/chat/completions`. If the client appends, give it `http://127.0.0.1:3456/v1`. Otherwise give it the full path. When in doubt, send a request and `tail -f ~/Library/Logs/claude-code-openai-proxy.log`. A 404 in the access log tells you which side is wrong.
 
 ### Tested Clients
 
-- **[Meetily](https://github.com/Zackriya-Solutions/meeting-minutes)** — Summary Model Configuration → Custom Server (OpenAI). Base URL: `http://127.0.0.1:3456/v1`. Meetily appends `/chat/completions` on its own.
+- **[Meetily](https://github.com/Zackriya-Solutions/meeting-minutes)**: Summary Model Configuration → Custom Server (OpenAI). Base URL: `http://127.0.0.1:3456/v1`. Meetily appends `/chat/completions` on its own.
 
 Got something else working? PR welcome. If it doesn't work, file an issue.
 
 ## Run as a Background Service (Optional)
 
-For when you'd rather not start the proxy by hand. The repo ships `com.local.claude-code-openai-proxy.plist` as a template for a macOS LaunchAgent. It'll start at login and auto-restart if the process dies. If you only need the proxy running once in a while, skip this — the `uv run` command from Setup is fine.
+For when you'd rather not start the proxy by hand. The repo ships `com.local.claude-code-openai-proxy.plist` as a template for a macOS LaunchAgent. It'll start at login and auto-restart if the process dies. If you only need the proxy running once in a while, skip this. The `uv run` command from Setup is fine.
 
 Before you install, three fields in the plist have to match your machine:
 
