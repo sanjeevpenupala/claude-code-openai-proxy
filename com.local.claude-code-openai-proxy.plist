@@ -10,7 +10,7 @@
         <string>run</string>
         <string>--no-sync</string>
         <string>uvicorn</string>
-        <string>claude_code_openai_proxy:app</string>
+        <string>main:app</string>
         <string>--host</string>
         <string>127.0.0.1</string>
         <string>--port</string>

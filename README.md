@@ -61,7 +61,7 @@ cd claude-code-openai-proxy
 uv sync
 
 # 3. Smoke-test in the foreground
-uv run uvicorn claude_code_openai_proxy:app --host 127.0.0.1 --port 3456
+uv run uvicorn main:app --host 127.0.0.1 --port 3456
 # In another shell:
 curl -s http://127.0.0.1:3456/v1/chat/completions \
   -H "Content-Type: application/json" \
