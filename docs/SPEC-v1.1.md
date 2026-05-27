@@ -1,4 +1,4 @@
-# claude-code-openai-proxy — v1.1 Spec (Generic OpenAI-Compat Layer)
+# claude-code-openai-proxy - v1.1 Spec (Generic OpenAI-Compat Layer)
 
 **Status:** Design. Implementation gated on v1.0 shipping and Meetily end-to-end validation.
 
@@ -6,10 +6,10 @@
 
 **Non-goals for v1.1:**
 - OpenAI `tools` / function calling (own design pass; ~200 LoC + integration tests against Cline)
-- Vision (`image_url` content parts) — accept and warn-log, no decode
-- `logprobs` — impossible through `claude -p`; return `null`
-- `n > 1` — clamp to 1 or 400
-- `/v1/embeddings`, `/v1/completions` (legacy text), `/v1/responses` — 501 stub
+- Vision (`image_url` content parts) - accept and warn-log, no decode
+- `logprobs` - impossible through `claude -p`; return `null`
+- `n > 1` - clamp to 1 or 400
+- `/v1/embeddings`, `/v1/completions` (legacy text), `/v1/responses` - 501 stub
 
 ---
 
@@ -58,7 +58,7 @@ Read lines from the subprocess via `process.stdout` async iterator. Parse JSON, 
 | `{type:"stream_event", event:{type:"content_block_stop", ...}}` | Text block closes | Ignore |
 | `{type:"stream_event", event:{type:"message_delta", delta:{stop_reason:"end_turn"}, usage:{...}}}` | Stop info + final usage | Capture stop_reason + usage for the final chunk |
 | `{type:"stream_event", event:{type:"message_stop"}}` | Anthropic message done | Ignore |
-| `{type:"assistant", message:{...}}` | **Full message snapshot — duplicate of accumulated deltas** | **Ignore (would double-send content)** |
+| `{type:"assistant", message:{...}}` | **Full message snapshot - duplicate of accumulated deltas** | **Ignore (would double-send content)** |
 | `{type:"result", subtype:"success", result:"...", usage:{...}, total_cost_usd, is_error, api_error_status}` | Final summary | **Emit final OpenAI chunk** with `finish_reason: "stop"` (map from `stop_reason`) + optional usage chunk if `stream_options.include_usage` |
 
 **Stop reason map:** Anthropic → OpenAI
@@ -115,10 +115,10 @@ data: [DONE]\n\n
 This is non-standard but widely tolerated; the alternative (closing the connection abruptly) breaks more clients.
 
 ### Test cases
-- `curl -N` with `stream: true` — verify incremental flush, not blob.
+- `curl -N` with `stream: true` - verify incremental flush, not blob.
 - Sync (`stream: false`) request continues to use the non-streaming path with identical output to v1.0.
-- Subprocess killed mid-stream — proxy must not leak the process; cancel and propagate.
-- `stream_options.include_usage = true` — verify the usage chunk arrives before `[DONE]`.
+- Subprocess killed mid-stream - proxy must not leak the process; cancel and propagate.
+- `stream_options.include_usage = true` - verify the usage chunk arrives before `[DONE]`.
 
 ---
 
@@ -149,7 +149,7 @@ Open WebUI, LibreChat, and Cline issue this on connect to populate the model pic
 ## Feature 3: OpenAI Error Envelope
 
 ### Why
-FastAPI's default `HTTPException` yields `{"detail":"…"}`. OpenAI SDK and most clients special-case the `{"error": {...}}` shape — wrong shape can manifest as `KeyError` traces or silent generic-error messages.
+FastAPI's default `HTTPException` yields `{"detail":"…"}`. OpenAI SDK and most clients special-case the `{"error": {...}}` shape - wrong shape can manifest as `KeyError` traces or silent generic-error messages.
 
 ### Implementation
 Install a single FastAPI exception handler that intercepts `HTTPException` and rewrites the body to:
@@ -196,7 +196,7 @@ app.add_middleware(
 )
 ```
 
-Confirm `OPTIONS /v1/chat/completions` returns 200 with the right headers — Open WebUI's preflight is its first contact.
+Confirm `OPTIONS /v1/chat/completions` returns 200 with the right headers - Open WebUI's preflight is its first contact.
 
 ---
 
@@ -207,7 +207,7 @@ Already flattens `content: [{type:"text", text:"…"}, …]` by extracting `type
 
 ### v1.1 changes
 - Warn-log when non-text parts are present: `WARN dropped 1 image_url part; vision deferred to v2`.
-- Accept assistant messages with `content: null` (occurs when a prior turn was a tool call — even though we don't support tool calls yet, some clients always send the field). Treat as empty string.
+- Accept assistant messages with `content: null` (occurs when a prior turn was a tool call - even though we don't support tool calls yet, some clients always send the field). Treat as empty string.
 - Accept `refusal` parts on assistant messages by surfacing the refusal text as content.
 
 ### Test cases
@@ -248,7 +248,7 @@ README compatibility table should add: "Usage counts are tiktoken estimates and 
 ## Feature 7: `reasoning_effort` → `--effort`
 
 ### Why
-o-series clients (and any GPT-5 client) send `reasoning_effort: "low"|"medium"|"high"|"xhigh"|"minimal"`. Claude Code natively exposes `--effort <level>` with the **exact same set of levels** — verified on Claude Code 2.1.142. 1:1 passthrough.
+o-series clients (and any GPT-5 client) send `reasoning_effort: "low"|"medium"|"high"|"xhigh"|"minimal"`. Claude Code natively exposes `--effort <level>` with the **exact same set of levels** - verified on Claude Code 2.1.142. 1:1 passthrough.
 
 ### Implementation
 Direct map, no translation logic needed:
@@ -272,7 +272,7 @@ If the field is absent from the request, omit `--effort` and let claude pick its
 `response_format: {"type":"json_object"}` or `{"type":"json_schema", "json_schema": {...}}`.
 
 ### Implementation
-Claude Code natively exposes `--json-schema <schema>` for structured output enforcement — verified on Claude Code 2.1.142. Use it instead of prompt-injection hacks.
+Claude Code natively exposes `--json-schema <schema>` for structured output enforcement - verified on Claude Code 2.1.142. Use it instead of prompt-injection hacks.
 
 | OpenAI `response_format` | Claude action |
 |---|---|
@@ -298,11 +298,11 @@ For non-strict mode, trust claude's native enforcement and don't post-validate.
 
 3. ~~Thinking-budget flag in current Claude Code release.~~ **Resolved.** `--effort low|medium|high|xhigh|max` confirmed on 2.1.142.
 
-4. **Concurrent streams.** Two simultaneous Meetily summaries with `stream: true` — does claude OAuth handle this? Likely yes (separate subprocesses, separate API calls), but worth a smoke test.
+4. **Concurrent streams.** Two simultaneous Meetily summaries with `stream: true` - does claude OAuth handle this? Likely yes (separate subprocesses, separate API calls), but worth a smoke test.
 
 5. **CORS allowlist vs `*`.** For a single-user local tool, `*` is fine. Worth revisiting if we ever bind to non-loopback or distribute as a shared install.
 
-6. **Cost note.** `--setting-sources ""` reduces cost ~16x on accounts with many plugins/skills/MCPs because it skips loading them into the system prompt (verified: $0.034 vs $0.56 per "say hello" call). Must be present on EVERY invocation — without it the proxy will silently burn the user's Agent SDK credit pool.
+6. **Cost note.** `--setting-sources ""` reduces cost ~16x on accounts with many plugins/skills/MCPs because it skips loading them into the system prompt (verified: $0.034 vs $0.56 per "say hello" call). Must be present on EVERY invocation - without it the proxy will silently burn the user's Agent SDK credit pool.
 
 ---
 

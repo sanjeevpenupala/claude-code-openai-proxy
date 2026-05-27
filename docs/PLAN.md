@@ -1,8 +1,8 @@
-# claude-code-openai-proxy — Action Plan
+# claude-code-openai-proxy - Action Plan
 
 **Goal:** Build a generic local HTTP proxy that exposes an OpenAI-compatible `/v1/chat/completions` endpoint and translates requests to the official `claude -p` subprocess. Any app that speaks OpenAI's API can then use Claude Code's OAuth subscription billing (Claude Max today; the Agent SDK credit pool starting June 15, 2026) instead of needing a raw Anthropic API key.
 
-**First integration / proof of concept:** Meetily summarization. Meetily's transcription pipeline (Parakeet Lightning, local) stays unchanged — only the summarization model swaps to `claude-sonnet-4-6` via this proxy.
+**First integration / proof of concept:** Meetily summarization. Meetily's transcription pipeline (Parakeet Lightning, local) stays unchanged - only the summarization model swaps to `claude-sonnet-4-6` via this proxy.
 
 **Why generic, not Meetily-only:** Anthropic's April 2026 crackdown killed the OAuth-token-extraction proxies (Meridian, OpenClaw, OCP, etc.) that thousands of Cline / Continue / Cursor / Zed / Aider / Open WebUI users relied on. Subprocess wrapping of `claude -p` is the officially sanctioned headless mode and the natural migration path for that orphaned cohort. Publishing as a generic shim with Meetily as the documented quickstart costs little extra code and serves a real audience.
 
@@ -26,7 +26,7 @@
 |---|---|
 | Scope | Generic OpenAI-compat proxy. Meetily is the documented quickstart and v1 acceptance test. |
 | Name | `claude-code-openai-proxy` |
-| Auth path | Claude Code's existing OAuth via `claude -p` subprocess (NOT token extraction — that's what Anthropic killed in April 2026) |
+| Auth path | Claude Code's existing OAuth via `claude -p` subprocess (NOT token extraction - that's what Anthropic killed in April 2026) |
 | Default model | `claude-sonnet-4-6` (caller can override via request `model` field) |
 | Implementation | DIY Python + FastAPI. v1 ~60 LoC (non-streaming chat completions). Generic feature parity (streaming, tool calls, vision) ~230-320 LoC, accreted via PRs. |
 | Package manager | `uv` (replaces `python -m venv` + `pip`) |
@@ -35,7 +35,7 @@
 | Service management | macOS LaunchAgent (`~/Library/LaunchAgents/`) |
 | Log location | `~/Library/Logs/claude-code-openai-proxy.{log,err}` |
 | Port | `3456` (loopback only) |
-| Streaming in v1 | Not implemented. Meetily's `CustomOpenAI` provider does not request streaming (`frontend/src-tauri/src/summary/llm_client.rs` reads non-streaming JSON only), so v1 ships without it. **v1.1 target** (see Phase 6) — required by Cline / Continue / Cursor / Zed and most IDE clients. |
+| Streaming in v1 | Not implemented. Meetily's `CustomOpenAI` provider does not request streaming (`frontend/src-tauri/src/summary/llm_client.rs` reads non-streaming JSON only), so v1 ships without it. **v1.1 target** (see Phase 6) - required by Cline / Continue / Cursor / Zed and most IDE clients. |
 | Custom prompts | Use Meetily defaults in v1 (proxy itself is prompt-agnostic) |
 | Meetily diarization | Deferred (Meetily roadmap; not in v1) |
 | Hardware | Buy USB conference mic (Jabra Speak 510 or Anker PowerConf S330) |
@@ -67,7 +67,7 @@ Goal: Verify prerequisites before building.
    uv python install    # installs the latest stable CPython (currently 3.13.x; 3.14 if available)
    uv python list       # confirm latest installed
    ```
-   uv manages its own Python toolchain — no need to rely on system Python.
+   uv manages its own Python toolchain - no need to rely on system Python.
 
 4. **Verify gh CLI and `sanjeevpenupala` account is available:**
    ```bash
@@ -196,15 +196,15 @@ Goal: Create a working FastAPI shim that accepts OpenAI chat completion requests
    ```
 
 6. **Create `README.md`** with:
-   - **One-paragraph purpose** — lead with "use Claude Code subscription billing from any OpenAI-API client"; mention `claude -p` so SEO catches the orphaned-OAuth-proxy crowd
-   - **Why this exists** — short note that OAuth-token-extraction proxies (Meridian, OpenClaw, etc.) stopped working April 2026; this uses Anthropic's officially supported headless mode instead
-   - **Quickstart: Meetily** — the proven, end-to-end-tested path (recap Phase 3 settings)
-   - **Compatibility table** — one row per known OpenAI-API client. Columns: client, status (✅ tested / ⚠️ needs streaming / ❌ blocked on tool calls / ❓ untested), notes. Start with: Meetily ✅, Cline ⚠️ needs v1.1 streaming, Continue.dev ⚠️, Cursor ⚠️, Open WebUI ✅ probable, Aider ⚠️, LibreChat ✅ probable, AnythingLLM ✅ probable. Invite PRs for new rows.
+   - **One-paragraph purpose** - lead with "use Claude Code subscription billing from any OpenAI-API client"; mention `claude -p` so SEO catches the orphaned-OAuth-proxy crowd
+   - **Why this exists** - short note that OAuth-token-extraction proxies (Meridian, OpenClaw, etc.) stopped working April 2026; this uses Anthropic's officially supported headless mode instead
+   - **Quickstart: Meetily** - the proven, end-to-end-tested path (recap Phase 3 settings)
+   - **Compatibility table** - one row per known OpenAI-API client. Columns: client, status (✅ tested / ⚠️ needs streaming / ❌ blocked on tool calls / ❓ untested), notes. Start with: Meetily ✅, Cline ⚠️ needs v1.1 streaming, Continue.dev ⚠️, Cursor ⚠️, Open WebUI ✅ probable, Aider ⚠️, LibreChat ✅ probable, AnythingLLM ✅ probable. Invite PRs for new rows.
    - **Setup commands** (recap of this phase)
    - **Start/stop commands** (`launchctl bootstrap` / `launchctl bootout`)
    - **Log locations**
    - **Troubleshooting** (Claude not in PATH, port conflicts, auth expired)
-   - **Roadmap link** — point to Phase 6 / Open Items for streaming + tool-call status
+   - **Roadmap link** - point to Phase 6 / Open Items for streaming + tool-call status
 
 7. **Test locally in foreground:**
    ```bash
@@ -335,7 +335,7 @@ Goal: Replace Meetily's native Claude provider with the proxy.
    - **Important:** Meetily appends `/chat/completions` to whatever URL you enter. With `/v1` suffix, requests land at `/v1/chat/completions` (matches our FastAPI route). Do NOT add `/chat/completions` to the URL yourself.
 4. **Model Name:** `claude-sonnet-4-6`
 5. **API Key:** leave blank (proxy ignores it; if Meetily requires non-empty, enter any placeholder like `na`)
-6. Click **Test Connection** — should succeed.
+6. Click **Test Connection** - should succeed.
 7. Save settings.
 
 ---
@@ -367,7 +367,7 @@ Goal: Track changes in git, push to a private GitHub repo under the `sanjeevpenu
 
 #### Background: gh CLI per-directory accounts
 
-`gh` has **no native per-directory account selection** (confirmed: feature request cli/cli#12459 is open, unimplemented as of May 2026). The clean workaround is `direnv` + `GH_TOKEN` env var. `GH_TOKEN` overrides global `gh auth switch` state without mutating it — other terminals stay on their own active accounts.
+`gh` has **no native per-directory account selection** (confirmed: feature request cli/cli#12459 is open, unimplemented as of May 2026). The clean workaround is `direnv` + `GH_TOKEN` env var. `GH_TOKEN` overrides global `gh auth switch` state without mutating it - other terminals stay on their own active accounts.
 
 #### Setup steps
 
@@ -476,7 +476,7 @@ This phase is **not part of v1 shipping**. v1 ships with v1 working for Meetily.
 
 2. **Invoke `claude -p` with `--output-format stream-json`.** This makes Claude Code emit one JSON object per line on stdout instead of buffering the full response.
 
-3. **Stream the subprocess stdout line-by-line** using `asyncio.create_subprocess_exec` and `process.stdout.readline()` in an async loop. Don't use `subprocess.run` here — it buffers.
+3. **Stream the subprocess stdout line-by-line** using `asyncio.create_subprocess_exec` and `process.stdout.readline()` in an async loop. Don't use `subprocess.run` here - it buffers.
 
 4. **Translate each Claude stream-json line into one OpenAI SSE chunk:**
    ```
@@ -487,14 +487,14 @@ This phase is **not part of v1 shipping**. v1 ships with v1 working for Meetily.
 5. **Return as `StreamingResponse(content_generator, media_type="text/event-stream")`** from FastAPI. Set `Cache-Control: no-cache` and `X-Accel-Buffering: no` headers to defeat any intermediate buffering.
 
 6. **Test matrix:**
-   - `curl -N` against the endpoint with `"stream": true` — verify chunks arrive incrementally, not in one blob at the end
+   - `curl -N` against the endpoint with `"stream": true` - verify chunks arrive incrementally, not in one blob at the end
    - Cline: connect, send a request, watch tokens stream in the UI
    - Continue.dev: same
    - One streaming-aware non-IDE client (e.g., a Python OpenAI SDK script with `stream=True`)
 
-7. **Verify v1 (Meetily, non-streaming) still works unchanged** — Meetily does not send `stream: true`, so it must continue hitting the original code path with no behavior change.
+7. **Verify v1 (Meetily, non-streaming) still works unchanged** - Meetily does not send `stream: true`, so it must continue hitting the original code path with no behavior change.
 
-8. **Bump README compatibility table** — flip ⚠️ rows to ✅ as each client is verified.
+8. **Bump README compatibility table** - flip ⚠️ rows to ✅ as each client is verified.
 
 ---
 
