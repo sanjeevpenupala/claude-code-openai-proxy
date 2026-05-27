@@ -81,8 +81,11 @@ def _split_messages(messages: list[Message]) -> tuple[str, str]:
     return "\n\n".join(system_parts), "\n\n".join(convo_parts)
 
 
-def _map_claude_error(returncode: int, stderr: str) -> HTTPException:
-    snippet = (stderr or "")[:300]
+def _map_claude_error(returncode: int, stdout: str, stderr: str) -> HTTPException:
+    # `claude -p` writes user-facing errors to stdout, not stderr. Prefer stdout;
+    # fall back to stderr if stdout is empty.
+    text = (stdout or stderr or "").strip()
+    snippet = text[:300]
     low = snippet.lower()
     if "not logged in" in low or "please run /login" in low or "unauthorized" in low:
         return HTTPException(401, f"claude auth expired or missing: {snippet}")
@@ -109,7 +112,7 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
     #   --tools ""              : disable all built-in tools (text-only output)
     #   --max-turns 1           : belt-and-suspenders against agentic loops
     #   --output-format text    : raw assistant text on stdout, no metadata
-    #   --setting-sources ""    : skip user/project/local settings — no hooks, no plugins,
+    #   --setting-sources ""    : skip user/project/local settings - no hooks, no plugins,
     #                             no MCP servers, no CLAUDE.md auto-discovery. Critical:
     #                             do NOT use --bare here; --bare disables OAuth reads and
     #                             forces ANTHROPIC_API_KEY, defeating the subscription-
@@ -127,37 +130,49 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
     if system_prompt:
         cmd.extend(["--append-system-prompt", system_prompt])
 
-    start = time.time()
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+    async def _invoke() -> tuple[int, str, str]:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except FileNotFoundError:
+            log.error("claude binary not found on PATH")
+            raise HTTPException(500, "claude binary not found; check PATH in LaunchAgent plist")
+        try:
+            out, err = await asyncio.wait_for(
+                proc.communicate(input=user_prompt.encode("utf-8")),
+                timeout=CLAUDE_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            log.error("claude -p timed out after %ds", CLAUDE_TIMEOUT_SECONDS)
+            raise HTTPException(504, f"claude subprocess timed out after {CLAUDE_TIMEOUT_SECONDS}s")
+        return (
+            proc.returncode or 0,
+            out.decode("utf-8", errors="replace"),
+            err.decode("utf-8", errors="replace"),
         )
-    except FileNotFoundError:
-        log.error("claude binary not found on PATH")
-        raise HTTPException(500, "claude binary not found; check PATH in LaunchAgent plist")
 
-    try:
-        stdout, stderr = await asyncio.wait_for(
-            proc.communicate(input=user_prompt.encode("utf-8")),
-            timeout=CLAUDE_TIMEOUT_SECONDS,
-        )
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
-        log.error("claude -p timed out after %ds", CLAUDE_TIMEOUT_SECONDS)
-        raise HTTPException(504, f"claude subprocess timed out after {CLAUDE_TIMEOUT_SECONDS}s")
+    start = time.time()
+    rc, out_text, err_text = await _invoke()
+
+    # Silent rc=1 (no stdout, no stderr) is a known transient failure mode. Retry once.
+    if rc != 0 and not out_text.strip() and not err_text.strip():
+        log.warning("claude -p silent rc=%s; retrying once", rc)
+        await asyncio.sleep(1.0)
+        rc, out_text, err_text = await _invoke()
 
     duration = time.time() - start
 
-    if proc.returncode != 0:
-        err_text = stderr.decode("utf-8", errors="replace") if stderr else ""
-        log.error("claude -p failed: rc=%s err=%s", proc.returncode, err_text[:200])
-        raise _map_claude_error(proc.returncode or -1, err_text)
+    if rc != 0:
+        log.error("claude -p failed: rc=%s out=%s err=%s", rc, out_text[:200], err_text[:200])
+        raise _map_claude_error(rc, out_text, err_text)
 
-    content = stdout.decode("utf-8", errors="replace").strip()
+    content = out_text.strip()
     log.info(
         "ok model=%s duration=%.1fs out_bytes=%d sys_chars=%d user_chars=%d",
         req.model, duration, len(content), len(system_prompt), len(user_prompt),
