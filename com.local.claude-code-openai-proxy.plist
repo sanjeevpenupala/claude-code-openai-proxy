@@ -9,12 +9,8 @@
         <string>/Users/sanjeevpenupala/.cargo/bin/uv</string>
         <string>run</string>
         <string>--no-sync</string>
-        <string>uvicorn</string>
-        <string>main:app</string>
-        <string>--host</string>
-        <string>127.0.0.1</string>
-        <string>--port</string>
-        <string>3456</string>
+        <string>poe</string>
+        <string>run</string>
     </array>
     <key>WorkingDirectory</key>
     <string>/Users/sanjeevpenupala/Desktop/Programming/Repos/Personal/claude-code-openai-proxy</string>

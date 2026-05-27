@@ -10,7 +10,13 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "pydantic>=2.9",
+    "poethepoet>=0.31",
 ]
 
 [tool.uv]
 package = false
+
+[tool.poe.tasks]
+run = "uvicorn main:app --host 127.0.0.1 --port 3456"
+dev = "uvicorn main:app --host 127.0.0.1 --port 3456 --reload"
+health = "curl -s http://127.0.0.1:3456/health"
