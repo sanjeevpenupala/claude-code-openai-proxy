@@ -10,6 +10,7 @@ tool calls) lives in docs/SPEC-v1.1.md.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -94,6 +95,69 @@ def _map_claude_error(returncode: int, stdout: str, stderr: str) -> HTTPExceptio
     return HTTPException(502, f"claude error (rc={returncode}): {snippet}")
 
 
+def _parse_claude_json(stdout: str) -> dict[str, Any] | None:
+    """Extract the `--output-format json` result object from stdout.
+
+    `claude -p --output-format json` prints one JSON object. But the CLI can also
+    splice diagnostic lines into stdout (intermittently, e.g. an MCP "listTools"
+    notice when many MCP servers are configured). Parse defensively so stray
+    non-JSON lines before or after the object are tolerated and ignored.
+    """
+    s = stdout.strip()
+    if not s:
+        return None
+    # Happy path: stdout is exactly the JSON object.
+    try:
+        obj = json.loads(s)
+        if isinstance(obj, dict):
+            return obj
+    except json.JSONDecodeError:
+        pass
+    # Noise tolerance: the object is emitted on a single line, so scan lines
+    # (newest first) for one that parses as a JSON object.
+    for line in reversed(s.splitlines()):
+        line = line.strip()
+        if not (line.startswith("{") and line.endswith("}")):
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            return obj
+    # Last resort: carve out the outermost brace span.
+    i, j = s.find("{"), s.rfind("}")
+    if 0 <= i < j:
+        try:
+            obj = json.loads(s[i : j + 1])
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+    return None
+
+
+def _usage_from_claude(usage: Any) -> dict[str, int]:
+    """Map claude's usage block to OpenAI-style token counts."""
+    if not isinstance(usage, dict):
+        return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+    def _int(value: Any) -> int:
+        return value if isinstance(value, int) else 0
+
+    prompt = (
+        _int(usage.get("input_tokens"))
+        + _int(usage.get("cache_read_input_tokens"))
+        + _int(usage.get("cache_creation_input_tokens"))
+    )
+    completion = _int(usage.get("output_tokens"))
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": prompt + completion,
+    }
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -111,7 +175,10 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
     # Flags rationale:
     #   --tools ""              : disable all built-in tools (text-only output)
     #   --max-turns 1           : belt-and-suspenders against agentic loops
-    #   --output-format text    : raw assistant text on stdout, no metadata
+    #   --output-format json    : structured result object; the assistant answer is the
+    #                             `result` field, isolated from any stray stdout
+    #                             diagnostics (e.g. intermittent MCP "listTools" notices)
+    #                             that --output-format text would splice into the reply.
     #   --setting-sources ""    : skip user/project/local settings - no hooks, no plugins,
     #                             no MCP servers, no CLAUDE.md auto-discovery. Critical:
     #                             do NOT use --bare here; --bare disables OAuth reads and
@@ -124,7 +191,7 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
         "--model", req.model,
         "--tools", "",
         "--max-turns", "1",
-        "--output-format", "text",
+        "--output-format", "json",
         "--setting-sources", "",
     ]
     if system_prompt:
@@ -172,7 +239,23 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
         log.error("claude -p failed: rc=%s out=%s err=%s", rc, out_text[:200], err_text[:200])
         raise _map_claude_error(rc, out_text, err_text)
 
-    content = out_text.strip()
+    # Pull the assistant answer from the structured result object. The `result` field
+    # is the model's reply only; diagnostic lines the CLI may print to stdout live
+    # outside it and are dropped. Fall back to raw stdout if the shape ever changes,
+    # so an unexpected output format degrades instead of hard-failing.
+    parsed = _parse_claude_json(out_text)
+    if parsed is None:
+        log.warning("claude -p JSON parse failed; falling back to raw stdout")
+        content = out_text.strip()
+        usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    elif parsed.get("is_error") or parsed.get("subtype") not in (None, "success"):
+        message = str(parsed.get("result") or parsed.get("subtype") or "unknown error")
+        log.error("claude -p reported error: %s", message[:200])
+        raise _map_claude_error(rc, message, err_text)
+    else:
+        content = str(parsed.get("result") or "").strip()
+        usage = _usage_from_claude(parsed.get("usage"))
+
     log.info(
         "ok model=%s duration=%.1fs out_bytes=%d sys_chars=%d user_chars=%d",
         req.model, duration, len(content), len(system_prompt), len(user_prompt),
@@ -190,5 +273,5 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
                 "finish_reason": "stop",
             }
         ],
-        "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        "usage": usage,
     }
